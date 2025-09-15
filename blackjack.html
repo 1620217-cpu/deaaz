@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Simple Blackjack Game</title>
+<style>
+  body {
+    font-family: Arial, sans-serif;
+    background: #006400;
+    color: white;
+    text-align: center;
+    padding: 20px;
+  }
+  #game {
+    max-width: 600px;
+    margin: 0 auto;
+    background: #013220;
+    border-radius: 10px;
+    padding: 20px;
+  }
+  .hand {
+    margin: 10px 0;
+    min-height: 60px;
+  }
+  .card {
+    display: inline-block;
+    background: white;
+    color: black;
+    border-radius: 5px;
+    width: 60px;
+    height: 90px;
+    line-height: 90px;
+    font-weight: bold;
+    font-size: 24px;
+    margin: 5px;
+    box-shadow: 2px 2px 5px #0008;
+  }
+  button {
+    background: #228B22;
+    border: none;
+    padding: 10px 20px;
+    margin: 10px 5px;
+    font-size: 18px;
+    border-radius: 5px;
+    cursor: pointer;
+    color: white;
+    transition: background 0.3s ease;
+  }
+  button:hover:not(:disabled) {
+    background: #32CD32;
+  }
+  button:disabled {
+    background: #555;
+    cursor: not-allowed;
+  }
+  #message {
+    font-size: 20px;
+    margin-top: 20px;
+    min-height: 30px;
+  }
+</style>
+</head>
+<body>
+  <div id="game">
+    <h1>Blackjack</h1>
+    <div>
+      <h2>Dealer's Hand (<span id="dealer-score">0</span>)</h2>
+      <div id="dealer-cards" class="hand"></div>
+    </div>
+    <div>
+      <h2>Your Hand (<span id="player-score">0</span>)</h2>
+      <div id="player-cards" class="hand"></div>
+    </div>
+    <div>
+      <button id="btn-hit">Hit</button>
+      <button id="btn-stand">Stand</button>
+      <button id="btn-new" disabled>New Game</button>
+    </div>
+    <div id="message"></div>
+  </div>
+
+<script>
+  const suits = ['♠', '♥', '♦', '♣'];
+  const ranks = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
+
+  let deck = [];
+  let dealerHand = [];
+  let playerHand = [];
+  let isGameOver = false;
+  let canHit = true;
+
+  const dealerCardsElem = document.getElementById('dealer-cards');
+  const playerCardsElem = document.getElementById('player-cards');
+  const dealerScoreElem = document.getElementById('dealer-score');
+  const playerScoreElem = document.getElementById('player-score');
+  const messageElem = document.getElementById('message');
+
+  const btnHit = document.getElementById('btn-hit');
+  const btnStand = document.getElementById('btn-stand');
+  const btnNew = document.getElementById('btn-new');
+
+  function createDeck() {
+    deck = [];
+    for (let suit of suits) {
+      for (let rank of ranks) {
+        deck.push({suit, rank});
+      }
+    }
+  }
+
+  function shuffleDeck() {
+    for (let i = deck.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [deck[i], deck[j]] = [deck[j], deck[i]];
+    }
+  }
+
+  function getCardValue(card) {
+    if (card.rank === 'A') return 11;
+    if (['K', 'Q', 'J'].includes(card.rank)) return 10;
+    return parseInt(card.rank);
+  }
+
+  function calculateScore(hand) {
+    let score = 0;
+    let aceCount = 0;
+    for (let card of hand) {
+      score += getCardValue(card);
+      if (card.rank === 'A') aceCount++;
+    }
+    // Adjust for Aces
+    while (score > 21 && aceCount > 0) {
+      score -= 10;
+      aceCount--;
+    }
+    return score;
+  }
+
+  function renderHands(showDealerFull = false) {
+    // Clear hands
+    dealerCardsElem.innerHTML = '';
+    playerCardsElem.innerHTML = '';
+
+    // Dealer cards
+    for (let i = 0; i < dealerHand.length; i++) {
+      let card = dealerHand[i];
+      let cardDiv = document.createElement('div');
+      cardDiv.className = 'card';
+
+      if (i === 0 && !showDealerFull && !isGameOver) {
+        cardDiv.textContent = '🂠'; // Face down card
+        cardDiv.style.background = '#444';
+        cardDiv.style.color = '#444';
+      } else {
+        cardDiv.textContent = card.rank + card.suit;
+        if (card.suit === '♥' || card.suit === '♦') {
+          cardDiv.style.color = 'red';
+        }
+      }
+      dealerCardsElem.appendChild(cardDiv);
+    }
+
+    // Player cards
+    for (let card of playerHand) {
+      let cardDiv = document.createElement('div');
+      cardDiv.className = 'card';
+      cardDiv.textContent = card.rank + card.suit;
+      if (card.suit === '♥' || card.suit === '♦') {
+        cardDiv.style.color = 'red';
+      }
+      playerCardsElem.appendChild(cardDiv);
+    }
+
+    // Scores
+    if (showDealerFull || isGameOver) {
+      dealerScoreElem.textContent = calculateScore(dealerHand);
+    } else {
+      // Show only dealer's 2nd card value
+      let hiddenCardValue = getCardValue(dealerHand[1]);
+      dealerScoreElem.textContent = hiddenCardValue;
+    }
+    playerScoreElem.textContent = calculateScore(playerHand);
+  }
+
+  function checkForBustOr21() {
+    let playerScore = calculateScore(playerHand);
+    if (playerScore > 21) {
+      endGame('You busted! Dealer wins.');
+    } else if (playerScore === 21) {
+      stand();
+    }
+  }
+
+  function endGame(message) {
+    isGameOver = true;
+    canHit = false;
+    btnHit.disabled = true;
+    btnStand.disabled = true;
+    btnNew.disabled = false;
+    renderHands(true);
+    messageElem.textContent = message;
+  }
+
+  function dealerTurn() {
+    let dealerScore = calculateScore(dealerHand);
+    while (dealerScore < 17) {
+      dealerHand.push(deck.pop());
+      dealerScore = calculateScore(dealerHand);
+    }
+  }
+
+  function determineWinner() {
+    let playerScore = calculateScore(playerHand);
+    let dealerScore = calculateScore(dealerHand);
+
+    if (dealerScore > 21) {
+      endGame('Dealer busted! You win!');
+    } else if (dealerScore > playerScore) {
+      endGame('Dealer wins!');
+    } else if (dealerScore < playerScore) {
+      endGame('You win!');
+    } else {
+      endGame('Push! It\'s a tie.');
+    }
+  }
+
+  function startGame() {
+    isGameOver = false;
+    canHit = true;
+    btnHit.disabled = false;
+    btnStand.disabled = false;
+    btnNew.disabled = true;
+    messageElem.textContent = '';
+
+    createDeck();
+    shuffleDeck();
+
+    dealerHand = [deck.pop(), deck.pop()];
+    playerHand = [deck.pop(), deck.pop()];
+
+    renderHands();
+    checkForBustOr21();
+  }
+
+  btnHit.addEventListener('click', () => {
+    if (!canHit) return;
+    playerHand.push(deck.pop());
+    renderHands();
+    checkForBustOr21();
+  });
+
+  btnStand.addEventListener('click', () => {
+    if (!canHit) return;
+    canHit = false;
+    btnHit.disabled = true;
+    btnStand.disabled = true;
+
+    dealerTurn();
+    renderHands(true);
+    determineWinner();
+  });
+
+  btnNew.addEventListener('click', startGame);
+
+  startGame();
+</script>
+</body>
+</html>
